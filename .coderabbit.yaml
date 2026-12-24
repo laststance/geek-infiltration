@@ -1,4 +1,6 @@
 language: 'ja-JP'
+# Values this file leaves out come from the CodeRabbit organization settings.
+inheritance: true
 early_access: true
 tone_instructions: '簡潔で実行可能に。挙動リスク、テスト不足、CI、依存関係の問題を優先し、コード識別子・コマンド・パスは英語のまま扱う。'
 
