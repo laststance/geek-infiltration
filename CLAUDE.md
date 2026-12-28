@@ -60,13 +60,12 @@ antfu
 - Each developer uses their own GitHub OAuth App; `README.md` lists the setup
   steps. The owner's OAuth App is `Geek Infiltration Local`.
 - OAuth callback: `http://localhost:3005/api/auth/github/callback`.
-- Create `.env.local` from `.env.sample`. Do not fill it with `vercel env pull`,
-  which can also write Upstash credentials into it.
+- Create `.env.local` from `.env.sample`.
 - Required server variables: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
   `GEEK_INFILTRATION_SESSION_SECRET`, and `GITHUB_REDIRECT_URI`.
-- Keep `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` out of
-  `.env.local`. Local sessions live in process memory, so restarting Vite clears
-  them.
+- Keep Upstash credentials out of `.env.local` and the Vercel Development
+  environment; they open the Production session database. Local sessions live in
+  process memory, so restarting Vite clears them.
 
 ## Deploy Configuration
 
