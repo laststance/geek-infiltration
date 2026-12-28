@@ -54,7 +54,7 @@ configure your own GitHub OAuth App. The following server-only values are used:
 | `GITHUB_REDIRECT_URI`              | Application origin, normally `http://localhost:3005`    |
 | `UPSTASH_REDIS_REST_URL`           | Optional locally; required in Production                |
 | `UPSTASH_REDIS_REST_TOKEN`         | Optional locally; required in Production                |
-| `CRON_SECRET`                      | Production only; Vercel Cron sends it as a bearer token |
+| `CRON_SECRET`                      | Optional locally; required in Production by Vercel Cron |
 
 Generate a dedicated session secret with `openssl rand -base64 48`. Never
 prefix OAuth credentials, the session secret, or Redis credentials with

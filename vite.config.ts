@@ -179,6 +179,7 @@ function loadLocalServerEnvironment(
   mode: string,
 ) {
   const clientId = environment.GITHUB_CLIENT_ID || environment.VITE_CLIENT_ID
+  const { CRON_SECRET: cronSecret } = environment
   const configuredSessionSecret =
     environment.GEEK_INFILTRATION_SESSION_SECRET ||
     environment.SESSION_SECRET ||
@@ -220,6 +221,8 @@ function loadLocalServerEnvironment(
   if (environment.UPSTASH_REDIS_REST_TOKEN) {
     process.env.UPSTASH_REDIS_REST_TOKEN = environment.UPSTASH_REDIS_REST_TOKEN
   }
+  // The cron route rejects every local call until this secret is set.
+  if (cronSecret) process.env.CRON_SECRET = cronSecret
   // Valid callback origins override ambient placeholders only after URL validation.
   if (redirectUri) process.env.GITHUB_REDIRECT_URI = redirectUri
   // OAuth transaction encryption is available only with a sufficiently long secret.
