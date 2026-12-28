@@ -111,11 +111,12 @@ export async function readFreshAuthSession(request: Request) {
     // Most requests stop here because the token stays valid for hours.
     if (!session || !isRefreshDue(session)) return session
 
-    if (await authSessionStore.acquireRefreshLock(sessionId)) {
+    const lockOwnerId = await authSessionStore.acquireRefreshLock(sessionId)
+    if (lockOwnerId) {
       try {
         return await refreshAsLockHolder(sessionId)
       } finally {
-        await authSessionStore.releaseRefreshLock(sessionId)
+        await authSessionStore.releaseRefreshLock(sessionId, lockOwnerId)
       }
     }
 

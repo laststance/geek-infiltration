@@ -1,5 +1,5 @@
 import { Redis } from '@upstash/redis'
-import { randomBytes } from 'node:crypto'
+import { randomBytes, randomUUID } from 'node:crypto'
 
 import {
   LAST_KEPT_ACTIVE_STORAGE_KEY,
@@ -26,6 +26,19 @@ type LocalAuthSession = {
   session: AuthSession
 }
 
+type LocalRefreshLock = {
+  expiresAtMs: number
+  ownerId: string
+}
+
+// Redis must compare and delete in one step, or another request could take the lock in between.
+const RELEASE_OWN_LOCK_SCRIPT = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+`
+
 /**
  * Stores GitHub credentials in Redis when OAuth completes so the browser receives only a random session ID.
  * @returns Shared store used by OAuth callback, session validation, GraphQL proxy, logout, and cron routes.
@@ -34,7 +47,7 @@ type LocalAuthSession = {
  */
 class AuthSessionStore {
   private readonly localSessions = new Map<string, LocalAuthSession>()
-  private readonly localRefreshLockExpiresAtMs = new Map<string, number>()
+  private readonly localRefreshLocks = new Map<string, LocalRefreshLock>()
 
   /**
    * Selects a process-local store only for Vite development when Upstash credentials are intentionally absent.
@@ -138,51 +151,59 @@ class AuthSessionStore {
    * Lets one request at a time refresh a session, because GitHub accepts each refresh token once.
    * The lock expires by itself, so a crashed Function cannot block the session.
    * @param sessionId - Opaque random ID of the session to refresh.
-   * @returns True when the caller must refresh; false when another request already does.
+   * @returns Owner ID that releases the lock, or null when another request already refreshes.
    * @example
-   * await authSessionStore.acquireRefreshLock('random-session-id') // => true
+   * await authSessionStore.acquireRefreshLock('random-session-id') // => 'owner-id'
    */
   async acquireRefreshLock(sessionId: string) {
+    const ownerId = randomUUID()
     // One Vite process handles every local request, so a process-local lock is enough.
     if (this.shouldUseLocalMemory()) {
-      const lockExpiresAtMs = this.localRefreshLockExpiresAtMs.get(sessionId)
+      const currentLock = this.localRefreshLocks.get(sessionId)
       // An unexpired lock belongs to another request.
-      if (lockExpiresAtMs !== undefined && lockExpiresAtMs > Date.now()) {
-        return false
-      }
+      if (currentLock && currentLock.expiresAtMs > Date.now()) return null
 
-      this.localRefreshLockExpiresAtMs.set(
-        sessionId,
-        Date.now() + REFRESH_LOCK_MAX_AGE_SECONDS * MILLISECONDS_PER_SECOND,
-      )
-      return true
+      this.localRefreshLocks.set(sessionId, {
+        expiresAtMs:
+          Date.now() + REFRESH_LOCK_MAX_AGE_SECONDS * MILLISECONDS_PER_SECOND,
+        ownerId,
+      })
+      return ownerId
     }
 
     const redis = Redis.fromEnv()
     const result = await redis.set(
       `${REFRESH_LOCK_STORAGE_KEY_PREFIX}${sessionId}`,
-      'locked',
+      ownerId,
       { ex: REFRESH_LOCK_MAX_AGE_SECONDS, nx: true },
     )
-    return result !== null
+    return result === null ? null : ownerId
   }
 
   /**
    * Frees the refresh lock early so the next request can refresh or retry at once.
-   * @param sessionId - Opaque random ID whose lock the caller holds.
-   * @returns Resolves after the lock is gone.
+   * A request slower than the lock's lifetime leaves the lock of the next owner alone.
+   * @param sessionId - Opaque random ID whose lock the caller acquired.
+   * @param ownerId - Value returned by `acquireRefreshLock`.
+   * @returns Resolves after the caller's own lock is gone.
    * @example
-   * await authSessionStore.releaseRefreshLock('random-session-id')
+   * await authSessionStore.releaseRefreshLock('random-session-id', 'owner-id')
    */
-  async releaseRefreshLock(sessionId: string) {
+  async releaseRefreshLock(sessionId: string, ownerId: string) {
     // Local locks live in the same process as local sessions.
     if (this.shouldUseLocalMemory()) {
-      this.localRefreshLockExpiresAtMs.delete(sessionId)
+      if (this.localRefreshLocks.get(sessionId)?.ownerId === ownerId) {
+        this.localRefreshLocks.delete(sessionId)
+      }
       return
     }
 
     const redis = Redis.fromEnv()
-    await redis.del(`${REFRESH_LOCK_STORAGE_KEY_PREFIX}${sessionId}`)
+    await redis.eval(
+      RELEASE_OWN_LOCK_SCRIPT,
+      [`${REFRESH_LOCK_STORAGE_KEY_PREFIX}${sessionId}`],
+      [ownerId],
+    )
   }
 
   /**

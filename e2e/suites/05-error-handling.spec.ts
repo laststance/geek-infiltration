@@ -145,18 +145,28 @@ test.describe('Error Handling', () => {
       // Arrange
       await persistIssueTimeline(page)
       const authenticationState = await setupAuthenticationApiMock(page, true)
-      // The BFF ends the session when GitHub no longer accepts the refresh token.
       await page.route('**/api/github/graphql', async (route) => {
-        authenticationState.authenticated = false
+        const isSignedIn = authenticationState.authenticated
         await route.fulfill({
-          body: JSON.stringify({ error: 'authentication_required' }),
+          body: JSON.stringify(
+            isSignedIn
+              ? { data: issueCommentsResponse('Issue on the open timeline') }
+              : { error: 'authentication_required' },
+          ),
           contentType: 'application/json',
-          status: 401,
+          status: isSignedIn ? 200 : 401,
         })
       })
+      await page.goto('/app')
+      await expect(
+        page.getByRole('link', { name: 'Issue on the open timeline' }),
+      ).toBeVisible()
 
       // Act
-      await page.goto('/app')
+      // The BFF ends the session when GitHub no longer accepts the refresh token.
+      authenticationState.authenticated = false
+      // Opening the dialog sends the next GitHub request.
+      await page.getByRole('button', { name: 'Add subscription' }).click()
 
       // Assert
       await expect(page).toHaveURL('/')

@@ -14,6 +14,12 @@ const redisMock = vi.hoisted(() => {
 
   return {
     delete: vi.fn(async (key: string) => Number(values.delete(key))),
+    // Runs the only script in use: delete a key when it still holds the given value.
+    eval: vi.fn(async (_script: string, [key]: string[], [value]: string[]) =>
+      key !== undefined && values.get(key) === value
+        ? Number(values.delete(key))
+        : 0,
+    ),
     get: vi.fn(
       async (key: string): Promise<unknown> => values.get(key) ?? null,
     ),
@@ -34,6 +40,7 @@ vi.mock('@upstash/redis', () => ({
   Redis: {
     fromEnv: () => ({
       del: redisMock.delete,
+      eval: redisMock.eval,
       get: redisMock.get,
       set: redisMock.set,
     }),
@@ -420,6 +427,26 @@ describe('Staying logged in when GitHub access tokens expire after eight hours',
       'GitHub token refresh failed',
       'GitHubTokenRequestError: GitHub token request failed: HTTP 503',
     ])
+  })
+
+  test('leaves the lock of the next refresh alone when a slow refresh outlives its own lock', async () => {
+    // Arrange
+    const github = createFakeGitHub()
+    github.state.onRefresh = async () => {
+      redisMock.values.set('geek-infiltration:refresh-lock:abc', 'next-owner')
+    }
+    vi.stubGlobal('fetch', github.fetch)
+    storeExpiringSession()
+    vi.setSystemTime(new Date('2027-01-05T09:00:00Z'))
+
+    // Act
+    const response = await githubGraphqlFunction.fetch(createGraphqlRequest())
+
+    // Assert
+    expect(response.status).toBe(200)
+    expect(redisMock.values.get('geek-infiltration:refresh-lock:abc')).toBe(
+      'next-owner',
+    )
   })
 
   test('stays logged out when the user logs out while a refresh is running', async () => {
