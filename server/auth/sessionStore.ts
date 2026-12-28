@@ -5,16 +5,25 @@ import {
   LAST_KEPT_ACTIVE_STORAGE_KEY,
   MILLISECONDS_PER_SECOND,
   RANDOM_TOKEN_BYTE_LENGTH,
+  REFRESH_LOCK_MAX_AGE_SECONDS,
+  REFRESH_LOCK_STORAGE_KEY_PREFIX,
   SESSION_MAX_AGE_SECONDS,
   SESSION_STORAGE_KEY_PREFIX,
 } from './constants.js'
+import { parseStoredAuthSession } from './utils/parseStoredAuthSession.js'
 
 export type AuthSession = {
   githubAccessToken: string
+  /** Present only when the GitHub OAuth App issues expiring access tokens. */
+  githubTokenRefresh?: {
+    accessTokenExpiresAtMs: number
+    refreshToken: string
+  }
 }
 
-type LocalAuthSession = AuthSession & {
+type LocalAuthSession = {
   expiresAtMs: number
+  session: AuthSession
 }
 
 /**
@@ -25,6 +34,7 @@ type LocalAuthSession = AuthSession & {
  */
 class AuthSessionStore {
   private readonly localSessions = new Map<string, LocalAuthSession>()
+  private readonly localRefreshLockExpiresAtMs = new Map<string, number>()
 
   /**
    * Selects a process-local store only for Vite development when Upstash credentials are intentionally absent.
@@ -42,12 +52,12 @@ class AuthSessionStore {
 
   /**
    * Creates a server-side credential record after GitHub OAuth succeeds.
-   * @param githubAccessToken - GitHub credential that must remain server-side.
+   * @param session - GitHub credentials that must remain server-side.
    * @returns Cryptographically random browser session ID with a matching expiring Redis record.
    * @example
-   * await authSessionStore.create('github-token') // => 'random-session-id'
+   * await authSessionStore.create({ githubAccessToken: 'github-token' }) // => 'random-session-id'
    */
-  async create(githubAccessToken: string) {
+  async create(session: AuthSession) {
     const sessionId = randomBytes(RANDOM_TOKEN_BYTE_LENGTH).toString(
       'base64url',
     )
@@ -56,17 +66,15 @@ class AuthSessionStore {
       this.localSessions.set(sessionId, {
         expiresAtMs:
           Date.now() + SESSION_MAX_AGE_SECONDS * MILLISECONDS_PER_SECOND,
-        githubAccessToken,
+        session,
       })
       return sessionId
     }
 
     const redis = Redis.fromEnv()
-    await redis.set(
-      `${SESSION_STORAGE_KEY_PREFIX}${sessionId}`,
-      githubAccessToken,
-      { ex: SESSION_MAX_AGE_SECONDS },
-    )
+    await redis.set(`${SESSION_STORAGE_KEY_PREFIX}${sessionId}`, session, {
+      ex: SESSION_MAX_AGE_SECONDS,
+    })
     return sessionId
   }
 
@@ -87,18 +95,94 @@ class AuthSessionStore {
         return null
       }
 
-      return { githubAccessToken: localSession.githubAccessToken }
+      return localSession.session
     }
 
     const redis = Redis.fromEnv()
-    const githubAccessToken = await redis.get<string>(
+    const storedValue = await redis.get<unknown>(
       `${SESSION_STORAGE_KEY_PREFIX}${sessionId}`,
     )
 
-    // Redis can return null after TTL expiry, so expired IDs fail closed.
-    if (typeof githubAccessToken !== 'string') return null
+    return parseStoredAuthSession(storedValue)
+  }
 
-    return { githubAccessToken }
+  /**
+   * Replaces the credentials after a token refresh without extending the seven-day session.
+   * @param sessionId - Opaque random ID of the session being refreshed.
+   * @param session - New GitHub credentials.
+   * @returns False when logout or expiry removed the session meanwhile; it must stay signed out.
+   * @example
+   * await authSessionStore.replace('random-session-id', { githubAccessToken: 'new-token' }) // => true
+   */
+  async replace(sessionId: string, session: AuthSession) {
+    // Local development mirrors Redis XX and KEEPTTL.
+    if (this.shouldUseLocalMemory()) {
+      const localSession = this.localSessions.get(sessionId)
+      // A session deleted by logout must not come back.
+      if (!localSession) return false
+
+      this.localSessions.set(sessionId, { ...localSession, session })
+      return true
+    }
+
+    const redis = Redis.fromEnv()
+    const result = await redis.set(
+      `${SESSION_STORAGE_KEY_PREFIX}${sessionId}`,
+      session,
+      { keepTtl: true, xx: true },
+    )
+    return result !== null
+  }
+
+  /**
+   * Lets one request at a time refresh a session, because GitHub accepts each refresh token once.
+   * The lock expires by itself, so a crashed Function cannot block the session.
+   * @param sessionId - Opaque random ID of the session to refresh.
+   * @returns True when the caller must refresh; false when another request already does.
+   * @example
+   * await authSessionStore.acquireRefreshLock('random-session-id') // => true
+   */
+  async acquireRefreshLock(sessionId: string) {
+    // One Vite process handles every local request, so a process-local lock is enough.
+    if (this.shouldUseLocalMemory()) {
+      const lockExpiresAtMs = this.localRefreshLockExpiresAtMs.get(sessionId)
+      // An unexpired lock belongs to another request.
+      if (lockExpiresAtMs !== undefined && lockExpiresAtMs > Date.now()) {
+        return false
+      }
+
+      this.localRefreshLockExpiresAtMs.set(
+        sessionId,
+        Date.now() + REFRESH_LOCK_MAX_AGE_SECONDS * MILLISECONDS_PER_SECOND,
+      )
+      return true
+    }
+
+    const redis = Redis.fromEnv()
+    const result = await redis.set(
+      `${REFRESH_LOCK_STORAGE_KEY_PREFIX}${sessionId}`,
+      'locked',
+      { ex: REFRESH_LOCK_MAX_AGE_SECONDS, nx: true },
+    )
+    return result !== null
+  }
+
+  /**
+   * Frees the refresh lock early so the next request can refresh or retry at once.
+   * @param sessionId - Opaque random ID whose lock the caller holds.
+   * @returns Resolves after the lock is gone.
+   * @example
+   * await authSessionStore.releaseRefreshLock('random-session-id')
+   */
+  async releaseRefreshLock(sessionId: string) {
+    // Local locks live in the same process as local sessions.
+    if (this.shouldUseLocalMemory()) {
+      this.localRefreshLockExpiresAtMs.delete(sessionId)
+      return
+    }
+
+    const redis = Redis.fromEnv()
+    await redis.del(`${REFRESH_LOCK_STORAGE_KEY_PREFIX}${sessionId}`)
   }
 
   /**

@@ -1,4 +1,5 @@
 import { test, expect } from '../fixtures/auth'
+import { setupAuthenticationApiMock } from '../helpers/auth'
 import { setReduxSlice } from '../helpers/storage'
 
 /**
@@ -137,29 +138,31 @@ test.describe('Error Handling', () => {
   })
 
   test.describe('Authentication Errors', () => {
-    test('should handle expired token', async ({
+    test('returns to the landing page when the session ends while the timeline is open', async ({
       page,
-      appPage,
       authenticatedPage,
     }) => {
-      await appPage.goto()
-
-      // Mock 401 response for expired token
-      await page.route('**/graphql', (route) => {
-        route.fulfill({
+      // Arrange
+      await persistIssueTimeline(page)
+      const authenticationState = await setupAuthenticationApiMock(page, true)
+      // The BFF ends the session when GitHub no longer accepts the refresh token.
+      await page.route('**/api/github/graphql', async (route) => {
+        authenticationState.authenticated = false
+        await route.fulfill({
+          body: JSON.stringify({ error: 'authentication_required' }),
+          contentType: 'application/json',
           status: 401,
-          body: JSON.stringify({
-            errors: [{ message: 'Token expired' }],
-          }),
         })
       })
 
-      // Try to interact with API
-      await page.reload()
-      await page.waitForLoadState('domcontentloaded')
+      // Act
+      await page.goto('/app')
 
-      // Should handle expired token (may redirect to login)
-      expect(true).toBe(true)
+      // Assert
+      await expect(page).toHaveURL('/')
+      await expect(
+        page.getByRole('link', { name: /login with github/i }).first(),
+      ).toBeVisible()
     })
 
     test('should handle invalid token', async ({ page, landingPage }) => {

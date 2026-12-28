@@ -1,6 +1,4 @@
 import {
-  GITHUB_OAUTH_TOKEN_URL,
-  GITHUB_REQUEST_TIMEOUT_MS,
   HTTP_STATUS_FOUND,
   HTTP_STATUS_METHOD_NOT_ALLOWED,
   OAUTH_CALLBACK_PATH,
@@ -12,10 +10,11 @@ import {
   readCookie,
   serializeHttpOnlyCookie,
 } from '../../../server/auth/cookies.js'
-import { readGitHubOAuthEnvironment } from '../../../server/auth/environment.js'
+import { readSessionSecret } from '../../../server/auth/environment.js'
 import { unsealOAuthTransaction } from '../../../server/auth/session.js'
 import { authSessionStore } from '../../../server/auth/sessionStore.js'
 import { describeErrorForLog } from '../../../server/auth/utils/describeErrorForLog.js'
+import { requestGitHubToken } from '../../../server/auth/utils/requestGitHubToken.js'
 
 /**
  * Returns the callback URI shared with GitHub so code exchange uses the exact authorize-time value.
@@ -73,7 +72,6 @@ async function completeGitHubOAuth(request: Request) {
   }
 
   try {
-    const environment = readGitHubOAuthEnvironment()
     const authorizationCode = requestUrl.searchParams.get('code')
     const returnedState = requestUrl.searchParams.get('state')
     const encryptedTransaction = readCookie(
@@ -87,42 +85,19 @@ async function completeGitHubOAuth(request: Request) {
 
     const transaction = await unsealOAuthTransaction(
       encryptedTransaction,
-      environment.sessionSecret,
+      readSessionSecret(),
     )
     // The returned state must match the encrypted server-generated transaction.
     if (!transaction || transaction.state !== returnedState) {
       throw new Error('OAuth state validation failed')
     }
 
-    const tokenRequestBody = new URLSearchParams({
-      client_id: environment.clientId,
-      client_secret: environment.clientSecret,
+    const session = await requestGitHubToken({
       code: authorizationCode,
       code_verifier: transaction.codeVerifier,
       redirect_uri: resolveCallbackUrl(request),
     })
-    const githubResponse = await fetch(GITHUB_OAUTH_TOKEN_URL, {
-      body: tokenRequestBody,
-      headers: {
-        Accept: 'application/json',
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
-      method: 'POST',
-      signal: AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS),
-    })
-    const tokenPayload: unknown = await githubResponse.json()
-    // GitHub errors and malformed payloads must never create an application session.
-    if (
-      !githubResponse.ok ||
-      tokenPayload === null ||
-      typeof tokenPayload !== 'object' ||
-      !('access_token' in tokenPayload) ||
-      typeof tokenPayload.access_token !== 'string'
-    ) {
-      throw new Error('GitHub token exchange failed')
-    }
-
-    const sessionId = await authSessionStore.create(tokenPayload.access_token)
+    const sessionId = await authSessionStore.create(session)
     const sessionCookie = serializeHttpOnlyCookie(
       SESSION_COOKIE_NAME,
       sessionId,

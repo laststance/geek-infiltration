@@ -12,7 +12,11 @@ available at [geek-infiltration.vercel.app](https://geek-infiltration.vercel.app
 - Same-origin Vercel Functions act as a small backend-for-frontend (BFF) for
   GitHub OAuth and GraphQL requests.
 - GitHub OAuth credentials stay in Vercel environment variables. GitHub access
-  tokens stay in seven-day server-side sessions backed by Upstash Redis.
+  and refresh tokens stay in seven-day server-side sessions backed by Upstash
+  Redis.
+- When GitHub issues expiring access tokens, the BFF refreshes them before they
+  expire. If GitHub no longer accepts the refresh token, the session ends and
+  the app returns to the landing page.
 - The browser receives only an opaque session ID in a `Secure`, `HttpOnly`,
   `SameSite=Lax` cookie. No GitHub token is returned to or bundled into the SPA.
 - During local development, Vite mounts the same Function handlers as
@@ -41,11 +45,6 @@ values:
 - Homepage URL: `http://localhost:3005`
 - Authorization callback URL:
   `http://localhost:3005/api/auth/github/callback`
-- Expire user access tokens: deselect it if GitHub offers the option. OAuth Apps
-  registered from January 5, 2027 always expire tokens. This app does not refresh
-  tokens yet
-  ([#1307](https://github.com/laststance/geek-infiltration/issues/1307)), so
-  with such an OAuth App, log out and log in again after eight hours.
 
 Then generate a client secret on the page of your OAuth App and fill in
 `.env.local`:
