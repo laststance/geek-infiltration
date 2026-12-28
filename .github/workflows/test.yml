@@ -8,6 +8,10 @@ on:
       - main
 permissions:
   contents: read
+# A new push cancels the older run of the same PR; every run on main finishes.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
