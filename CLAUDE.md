@@ -94,7 +94,7 @@ antfu
 - Project validation: `pnpm validate` (may apply ESLint fixes; inspect the diff).
 - Tests: `pnpm exec vitest run`.
 - Browser suite: `pnpm playwright`.
-- Vercel Function build:
+- Vercel Function build, after the `link` and `pull` commands in `README.md`:
   `pnpm dlx vercel@56.3.2 build --prod --scope laststance`.
 - Before calling authentication complete, verify the real GitHub OAuth flow in
   the target environment; unit tests and a successful build are insufficient.

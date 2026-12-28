@@ -41,8 +41,11 @@ values:
 - Homepage URL: `http://localhost:3005`
 - Authorization callback URL:
   `http://localhost:3005/api/auth/github/callback`
-- Expire user access tokens: deselect it. This app does not refresh tokens, so
-  GitHub requests would fail eight hours after login.
+- Expire user access tokens: deselect it if GitHub offers the option. OAuth Apps
+  registered from January 5, 2027 always expire tokens. This app does not refresh
+  tokens yet
+  ([#1307](https://github.com/laststance/geek-infiltration/issues/1307)), so
+  with such an OAuth App, log out and log in again after eight hours.
 
 Then generate a client secret on the page of your OAuth App and fill in
 `.env.local`:
@@ -128,6 +131,7 @@ Members of the `laststance` Vercel team can also build the Vercel Functions:
 
 ```sh
 pnpm dlx vercel@56.3.2 link --yes --team laststance --project geek-infiltration
+pnpm dlx vercel@56.3.2 pull --yes --environment=production --scope laststance
 pnpm dlx vercel@56.3.2 build --prod --scope laststance
 ```
 
