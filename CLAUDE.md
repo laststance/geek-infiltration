@@ -57,14 +57,15 @@ antfu
 - Canonical server command: `kill-port 3005 && pnpm dev`; on a clean machine,
   use `pnpm dlx kill-port@2.0.1 3005` before `pnpm dev`.
 - Local URL: `http://localhost:3005`.
-- Shared OAuth App: `Geek Infiltration Local`.
+- Each developer uses their own GitHub OAuth App; `README.md` lists the setup
+  steps. The owner's OAuth App is `Geek Infiltration Local`.
 - OAuth callback: `http://localhost:3005/api/auth/github/callback`.
-- Pull the configured Development environment with
-  `pnpm dlx vercel@56.3.2 env pull .env.local --environment development --yes --scope laststance`.
+- Create `.env.local` from `.env.sample`.
 - Required server variables: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
   `GEEK_INFILTRATION_SESSION_SECRET`, and `GITHUB_REDIRECT_URI`.
-- `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are optional locally;
-  without them, restarting Vite clears authenticated sessions.
+- Keep Upstash credentials out of `.env.local` and the Vercel Development
+  environment; they open the Production session database. Local sessions live in
+  process memory, so restarting Vite clears them.
 
 ## Deploy Configuration
 
@@ -93,7 +94,7 @@ antfu
 - Project validation: `pnpm validate` (may apply ESLint fixes; inspect the diff).
 - Tests: `pnpm exec vitest run`.
 - Browser suite: `pnpm playwright`.
-- Vercel Function build:
+- Vercel Function build, after the `link` and `pull` commands in `README.md`:
   `pnpm dlx vercel@56.3.2 build --prod --scope laststance`.
 - Before calling authentication complete, verify the real GitHub OAuth flow in
   the target environment; unit tests and a successful build are insufficient.

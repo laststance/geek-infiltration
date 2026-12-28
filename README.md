@@ -26,39 +26,39 @@ This project runs on Node.js `v24.18.0` and pnpm `11.17.0` (see
 
 ### Setup
 
-Install dependencies, link the existing Vercel project once, and pull its
-Development environment variables. The commands use pinned CLI versions so
-they also work on a clean machine:
+Install dependencies and create your own `.env.local`. Git ignores this file:
 
 ```sh
 pnpm install
-pnpm dlx vercel@56.3.2 link --yes --team laststance --project geek-infiltration
-pnpm dlx vercel@56.3.2 env pull .env.local --environment development --yes --scope laststance
+cp .env.sample .env.local
 ```
 
-The shared Development OAuth App is configured as follows:
+Login needs a GitHub OAuth App that you own.
+[Register a new one](https://github.com/settings/applications/new) with these
+values:
 
-- Application name: `Geek Infiltration Local`
+- Application name: any public name, for example `Geek Infiltration Local`
 - Homepage URL: `http://localhost:3005`
 - Authorization callback URL:
   `http://localhost:3005/api/auth/github/callback`
+- Expire user access tokens: deselect it if GitHub offers the option. OAuth Apps
+  registered from January 5, 2027 always expire tokens. This app does not refresh
+  tokens yet
+  ([#1307](https://github.com/laststance/geek-infiltration/issues/1307)), so
+  with such an OAuth App, log out and log in again after eight hours.
 
-If you cannot access the Vercel project, copy `.env.sample` to `.env.local` and
-configure your own GitHub OAuth App. The following server-only values are used:
+Then generate a client secret on the page of your OAuth App and fill in
+`.env.local`:
 
-| Variable                           | Purpose                                                 |
-| ---------------------------------- | ------------------------------------------------------- |
-| `GITHUB_CLIENT_ID`                 | GitHub OAuth App client ID                              |
-| `GITHUB_CLIENT_SECRET`             | GitHub OAuth App client secret                          |
-| `GEEK_INFILTRATION_SESSION_SECRET` | At least 32 characters; encrypts transient OAuth state  |
-| `GITHUB_REDIRECT_URI`              | Application origin, normally `http://localhost:3005`    |
-| `UPSTASH_REDIS_REST_URL`           | Optional locally; required in Production                |
-| `UPSTASH_REDIS_REST_TOKEN`         | Optional locally; required in Production                |
-| `CRON_SECRET`                      | Optional locally; required in Production by Vercel Cron |
+| Variable                           | Value                                                                   |
+| ---------------------------------- | ----------------------------------------------------------------------- |
+| `GITHUB_CLIENT_ID`                 | Client ID of your OAuth App                                             |
+| `GITHUB_CLIENT_SECRET`             | Client secret of your OAuth App                                         |
+| `GEEK_INFILTRATION_SESSION_SECRET` | Output of `openssl rand -base64 48`; encrypts the transient OAuth state |
+| `GITHUB_REDIRECT_URI`              | `http://localhost:3005`, already set in `.env.sample`                   |
 
-Generate a dedicated session secret with `openssl rand -base64 48`. Never
-prefix OAuth credentials, the session secret, or Redis credentials with
-`VITE_`; Vite exposes those variables to browser code.
+You do not need a Vercel account or Upstash Redis. Never prefix these values
+with `VITE_`; Vite exposes those variables to browser code.
 
 ### Start
 
@@ -74,8 +74,8 @@ The machine-local `kill-port 3005` command is equivalent when it is installed.
 Open [http://localhost:3005](http://localhost:3005). There is no separate
 command for `server/`; `pnpm dev` starts both the SPA and its local BFF adapter.
 
-When Upstash variables are absent, Vite uses an in-process session store so
-local login still works. Restarting Vite clears those local sessions.
+Local sessions live in the memory of the Vite process, so restarting Vite logs
+you out.
 
 `GITHUB_REDIRECT_URI` may contain the application origin. The BFF always adds
 `/api/auth/github/callback`, which keeps the authorize and token-exchange values
@@ -87,10 +87,19 @@ Vercel automatically creates a Production deployment when `main` is pushed.
 Production uses a separate GitHub OAuth App whose callback URL is
 `https://geek-infiltration.vercel.app/api/auth/github/callback`.
 
-Define all seven server-only variables from the table above in the Vercel
-Production environment, using `https://geek-infiltration.vercel.app` for
-`GITHUB_REDIRECT_URI`. The Upstash integration can provision the Redis URL and
-token. Generate `CRON_SECRET` with `openssl rand -hex 32`.
+The Vercel commands in this README work only for members of the `laststance`
+Vercel team.
+
+Define the four variables from the setup table in the Vercel Production
+environment, using `https://geek-infiltration.vercel.app` for
+`GITHUB_REDIRECT_URI`. Production also needs these server-only variables, which
+must not have a `VITE_` prefix either:
+
+| Variable                   | Value                                                             |
+| -------------------------- | ----------------------------------------------------------------- |
+| `UPSTASH_REDIS_REST_URL`   | REST URL of the Upstash Redis database that stores sessions       |
+| `UPSTASH_REDIS_REST_TOKEN` | REST token of that database                                       |
+| `CRON_SECRET`              | Output of `openssl rand -hex 32`; Vercel Cron sends it to the BFF |
 
 Upstash deletes Free tier databases after about 30 days without requests, and
 login fails without the database. Vercel Cron calls
@@ -113,11 +122,19 @@ The signed-out health response is `{ "authenticated": false }`.
 pnpm validate
 pnpm exec vitest run
 pnpm playwright
-pnpm dlx vercel@56.3.2 build --prod --scope laststance
 ```
 
 `pnpm validate` runs ESLint fixes, TypeScript checking, and the Vite build.
 Review the working tree afterward because lint fixes may update files.
+
+Members of the `laststance` Vercel team can also build the Vercel Functions:
+
+```sh
+pnpm dlx vercel@56.3.2 link --yes --team laststance --project geek-infiltration
+pnpm dlx vercel@56.3.2 pull --yes --environment=production --scope laststance
+pnpm dlx vercel@56.3.2 build --prod --scope laststance
+```
+
 After a Production deploy, complete a real GitHub login and confirm both
 `/app` and `/releases`; builds and mocked tests do not prove the OAuth App
 configuration.
