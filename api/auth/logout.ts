@@ -8,6 +8,7 @@ import {
   serializeHttpOnlyCookie,
 } from '../../server/auth/cookies.js'
 import { authSessionStore } from '../../server/auth/sessionStore.js'
+import { describeErrorForLog } from '../../server/auth/utils/describeErrorForLog.js'
 
 /**
  * Ends the browser session when the account menu posts logout, without exposing or revoking credentials client-side.
@@ -31,7 +32,7 @@ async function logout(request: Request) {
     if (sessionId) await authSessionStore.delete(sessionId)
   } catch (error) {
     // Cookie expiry still signs the browser out while Redis TTL bounds a transient cleanup failure.
-    console.error('Server session cleanup failed', error)
+    console.error('Server session cleanup failed', describeErrorForLog(error))
   }
 
   return new Response(null, {

@@ -15,6 +15,7 @@ import {
 import { readGitHubOAuthEnvironment } from '../../../server/auth/environment.js'
 import { unsealOAuthTransaction } from '../../../server/auth/session.js'
 import { authSessionStore } from '../../../server/auth/sessionStore.js'
+import { describeErrorForLog } from '../../../server/auth/utils/describeErrorForLog.js'
 
 /**
  * Returns the callback URI shared with GitHub so code exchange uses the exact authorize-time value.
@@ -132,7 +133,9 @@ async function completeGitHubOAuth(request: Request) {
       new URL(transaction.returnTo, requestUrl.origin).toString(),
       [sessionCookie, clearedTransactionCookie],
     )
-  } catch {
+  } catch (error) {
+    // The public error stays generic, so the server log is the only place that names the cause.
+    console.error('GitHub OAuth callback failed', describeErrorForLog(error))
     // Every callback failure clears transient OAuth state and returns a generic public error.
     const landingUrl = new URL('/', requestUrl.origin)
     landingUrl.searchParams.set('auth_error', 'github_oauth_failed')

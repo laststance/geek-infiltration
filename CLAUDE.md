@@ -48,6 +48,9 @@ antfu
   public errors, and server-side GraphQL proxying when changing authentication.
 - BFF routes are `/api/auth/github/start`, `/api/auth/github/callback`,
   `/api/auth/session`, `/api/auth/logout`, and `/api/github/graphql`.
+- Log errors from code that touches Redis only through `describeErrorForLog`:
+  `@upstash/redis` puts the full command, including GitHub tokens, into its
+  error messages.
 
 ## Local Development
 
@@ -76,7 +79,10 @@ antfu
   `https://geek-infiltration.vercel.app/api/auth/github/callback`
 - Production environment requires `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
   `GEEK_INFILTRATION_SESSION_SECRET`, `GITHUB_REDIRECT_URI`,
-  `UPSTASH_REDIS_REST_URL`, and `UPSTASH_REDIS_REST_TOKEN`.
+  `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, and `CRON_SECRET`.
+- Vercel Cron calls `/api/cron/keep-session-store-active` once a day. Upstash
+  deletes Free tier databases after about 30 days without requests, which breaks
+  login.
 - Inspect deployments with
   `pnpm dlx vercel@56.3.2 list --environment production --scope laststance`.
 - Health check:

@@ -30,6 +30,7 @@ import githubOAuthCallbackFunction from '../api/auth/github/callback.js'
 import githubOAuthStartFunction from '../api/auth/github/start.js'
 import authLogoutFunction from '../api/auth/logout.js'
 import authSessionFunction from '../api/auth/session.js'
+import keepSessionStoreActiveFunction from '../api/cron/keep-session-store-active.js'
 import githubGraphqlFunction from '../api/github/graphql.js'
 
 const TEST_SESSION_SECRET = 'test-session-secret-with-at-least-32-characters'
@@ -52,6 +53,7 @@ describe('GitHub authentication BFF', () => {
     delete process.env.GEEK_INFILTRATION_SESSION_SECRET
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
+    vi.restoreAllMocks()
   })
 
   test('starts login with server-generated OAuth state and PKCE', async () => {
@@ -404,5 +406,165 @@ describe('GitHub authentication BFF', () => {
     expect(await sessionResponse.json()).toEqual({ authenticated: true })
     expect(redisMock.set).not.toHaveBeenCalled()
     expect(redisMock.get).not.toHaveBeenCalled()
+  })
+
+  test('logs why login failed without the GitHub token when Redis rejects the new session', async () => {
+    // Arrange
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    redisMock.set.mockRejectedValueOnce(
+      new Error(
+        'ERR max requests limit exceeded, command was: ["set","geek-infiltration:session:id","server-only-github-token","ex",604800]',
+      ),
+    )
+    const startResponse = await githubOAuthStartFunction.fetch(
+      new Request('https://app.example.com/api/auth/github/start'),
+    )
+    const authorizationUrl = new URL(
+      startResponse.headers.get('location') ?? '',
+    )
+    const transactionCookie = startResponse.headers
+      .get('set-cookie')
+      ?.split(';')[0]
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ access_token: 'server-only-github-token' }),
+      ),
+    )
+
+    // Act
+    const response = await githubOAuthCallbackFunction.fetch(
+      new Request(
+        `https://app.example.com/api/auth/github/callback?code=github-code&state=${authorizationUrl.searchParams.get('state')}`,
+        { headers: { Cookie: transactionCookie ?? '' } },
+      ),
+    )
+
+    // Assert
+    expect(response.headers.get('location')).toBe(
+      'https://app.example.com/?auth_error=github_oauth_failed',
+    )
+    expect(consoleError.mock.calls).toEqual([
+      [
+        'GitHub OAuth callback failed',
+        'Error: ERR max requests limit exceeded',
+      ],
+    ])
+  })
+
+  test('keeps the live session ID out of logs when Redis rejects logout cleanup', async () => {
+    // Arrange
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    redisMock.delete.mockRejectedValueOnce(
+      new Error(
+        'ERR max requests limit exceeded, command was: ["del","geek-infiltration:session:abc"]',
+      ),
+    )
+    const request = new Request('https://app.example.com/api/auth/logout', {
+      headers: [['Cookie', '__Host-geek-infiltration-session=abc']],
+      method: 'POST',
+    })
+
+    // Act
+    const response = await authLogoutFunction.fetch(request)
+
+    // Assert
+    expect(response.status).toBe(204)
+    expect(consoleError.mock.calls).toEqual([
+      [
+        'Server session cleanup failed',
+        'Error: ERR max requests limit exceeded',
+      ],
+    ])
+  })
+})
+
+describe('Daily request that keeps the session Redis database from being deleted', () => {
+  beforeEach(() => {
+    vi.stubEnv('CRON_SECRET', 'test-cron-secret')
+    redisMock.values.clear()
+    redisMock.set.mockClear()
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  test('writes to Redis when Vercel Cron calls with the shared secret', async () => {
+    // Arrange
+    const request = new Request(
+      'https://app.example.com/api/cron/keep-session-store-active',
+      { headers: { Authorization: 'Bearer test-cron-secret' } },
+    )
+
+    // Act
+    const response = await keepSessionStoreActiveFunction.fetch(request)
+
+    // Assert
+    expect(response.status).toBe(200)
+    expect(response.headers.get('cache-control')).toBe('no-store')
+    expect(await response.json()).toEqual({ active: true })
+    expect([...redisMock.values.keys()]).toEqual([
+      'geek-infiltration:last-kept-active-at',
+    ])
+  })
+
+  test('rejects callers with a wrong secret before touching Redis', async () => {
+    // Arrange
+    const request = new Request(
+      'https://app.example.com/api/cron/keep-session-store-active',
+      { headers: { Authorization: 'Bearer wrong-secret' } },
+    )
+
+    // Act
+    const response = await keepSessionStoreActiveFunction.fetch(request)
+
+    // Assert
+    expect(response.status).toBe(401)
+    expect(redisMock.set).not.toHaveBeenCalled()
+  })
+
+  test('rejects every caller when CRON_SECRET is not configured', async () => {
+    // Arrange
+    vi.stubEnv('CRON_SECRET', '')
+    const request = new Request(
+      'https://app.example.com/api/cron/keep-session-store-active',
+      { headers: { Authorization: 'Bearer ' } },
+    )
+
+    // Act
+    const response = await keepSessionStoreActiveFunction.fetch(request)
+
+    // Assert
+    expect(response.status).toBe(401)
+    expect(redisMock.set).not.toHaveBeenCalled()
+  })
+
+  test('fails the cron run and logs the cause when Redis is unreachable', async () => {
+    // Arrange
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    redisMock.set.mockRejectedValueOnce(
+      new TypeError('fetch failed', { cause: { code: 'ENOTFOUND' } }),
+    )
+    const request = new Request(
+      'https://app.example.com/api/cron/keep-session-store-active',
+      { headers: { Authorization: 'Bearer test-cron-secret' } },
+    )
+
+    // Act
+    const response = await keepSessionStoreActiveFunction.fetch(request)
+
+    // Assert
+    expect(response.status).toBe(500)
+    expect(await response.json()).toEqual({
+      error: 'session_store_unavailable',
+    })
+    expect(consoleError.mock.calls).toEqual([
+      [
+        'Session store keep-active failed',
+        'TypeError: fetch failed (ENOTFOUND)',
+      ],
+    ])
   })
 })

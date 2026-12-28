@@ -46,14 +46,15 @@ The shared Development OAuth App is configured as follows:
 If you cannot access the Vercel project, copy `.env.sample` to `.env.local` and
 configure your own GitHub OAuth App. The following server-only values are used:
 
-| Variable                           | Purpose                                                |
-| ---------------------------------- | ------------------------------------------------------ |
-| `GITHUB_CLIENT_ID`                 | GitHub OAuth App client ID                             |
-| `GITHUB_CLIENT_SECRET`             | GitHub OAuth App client secret                         |
-| `GEEK_INFILTRATION_SESSION_SECRET` | At least 32 characters; encrypts transient OAuth state |
-| `GITHUB_REDIRECT_URI`              | Application origin, normally `http://localhost:3005`   |
-| `UPSTASH_REDIS_REST_URL`           | Optional locally; required in Production               |
-| `UPSTASH_REDIS_REST_TOKEN`         | Optional locally; required in Production               |
+| Variable                           | Purpose                                                 |
+| ---------------------------------- | ------------------------------------------------------- |
+| `GITHUB_CLIENT_ID`                 | GitHub OAuth App client ID                              |
+| `GITHUB_CLIENT_SECRET`             | GitHub OAuth App client secret                          |
+| `GEEK_INFILTRATION_SESSION_SECRET` | At least 32 characters; encrypts transient OAuth state  |
+| `GITHUB_REDIRECT_URI`              | Application origin, normally `http://localhost:3005`    |
+| `UPSTASH_REDIS_REST_URL`           | Optional locally; required in Production                |
+| `UPSTASH_REDIS_REST_TOKEN`         | Optional locally; required in Production                |
+| `CRON_SECRET`                      | Optional locally; required in Production by Vercel Cron |
 
 Generate a dedicated session secret with `openssl rand -base64 48`. Never
 prefix OAuth credentials, the session secret, or Redis credentials with
@@ -86,10 +87,16 @@ Vercel automatically creates a Production deployment when `main` is pushed.
 Production uses a separate GitHub OAuth App whose callback URL is
 `https://geek-infiltration.vercel.app/api/auth/github/callback`.
 
-Define all six server-only variables from the table above in the Vercel
+Define all seven server-only variables from the table above in the Vercel
 Production environment, using `https://geek-infiltration.vercel.app` for
 `GITHUB_REDIRECT_URI`. The Upstash integration can provision the Redis URL and
-token.
+token. Generate `CRON_SECRET` with `openssl rand -hex 32`.
+
+Upstash deletes Free tier databases after about 30 days without requests, and
+login fails without the database. Vercel Cron calls
+`/api/cron/keep-session-store-active` once a day to prevent that. If login fails,
+check the Function logs for `GitHub OAuth callback failed` or
+`Session store keep-active failed`.
 
 Inspect the latest Production deployment and its public session endpoint with:
 
@@ -122,6 +129,8 @@ configuration.
 - `GET /api/auth/session` returns `{ "authenticated": boolean }` only.
 - `POST /api/auth/logout` expires the session.
 - `POST /api/github/graphql` proxies GitHub GraphQL with the server-owned token.
+- `GET /api/cron/keep-session-store-active` writes to Redis once a day; only
+  Vercel Cron can call it.
 
 ## License
 

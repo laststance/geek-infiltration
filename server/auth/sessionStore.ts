@@ -2,6 +2,7 @@ import { Redis } from '@upstash/redis'
 import { randomBytes } from 'node:crypto'
 
 import {
+  LAST_KEPT_ACTIVE_STORAGE_KEY,
   MILLISECONDS_PER_SECOND,
   RANDOM_TOKEN_BYTE_LENGTH,
   SESSION_MAX_AGE_SECONDS,
@@ -18,7 +19,7 @@ type LocalAuthSession = AuthSession & {
 
 /**
  * Stores GitHub credentials in Redis when OAuth completes so the browser receives only a random session ID.
- * @returns Shared store used by OAuth callback, session validation, GraphQL proxy, and logout routes.
+ * @returns Shared store used by OAuth callback, session validation, GraphQL proxy, logout, and cron routes.
  * @example
  * authSessionStore.create('github-token')
  */
@@ -116,6 +117,21 @@ class AuthSessionStore {
 
     const redis = Redis.fromEnv()
     await redis.del(`${SESSION_STORAGE_KEY_PREFIX}${sessionId}`)
+  }
+
+  /**
+   * Overwrites one timestamp when the daily cron route runs, so Upstash counts the database as in use.
+   * It writes because login needs a working write too.
+   * @returns Resolves after Redis stores the current time.
+   * @example
+   * await authSessionStore.keepActive()
+   */
+  async keepActive() {
+    // Process-local sessions have no database that can be deleted.
+    if (this.shouldUseLocalMemory()) return
+
+    const redis = Redis.fromEnv()
+    await redis.set(LAST_KEPT_ACTIVE_STORAGE_KEY, new Date().toISOString())
   }
 }
 
