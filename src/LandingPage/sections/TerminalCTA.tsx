@@ -73,7 +73,7 @@ export default function TerminalCTA() {
         </Box>
 
         <Box sx={{ flexShrink: 0 }}>
-          <LoginButton tone="accent" />
+          <LoginButton />
         </Box>
       </Reveal>
     </Box>

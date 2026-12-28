@@ -79,7 +79,7 @@ export default function Hero() {
       </Reveal>
 
       <Reveal immediate delay={0.18}>
-        <LoginButton tone="accent" />
+        <LoginButton />
       </Reveal>
     </Box>
   )
