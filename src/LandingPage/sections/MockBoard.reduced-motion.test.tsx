@@ -1,3 +1,4 @@
+import { createTheme, ThemeProvider } from '@mui/material/styles'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Mock } from 'vitest'
@@ -43,6 +44,23 @@ function pageDotFor(owner: string): HTMLElement {
   return screen.getByRole('button', { name: `Show ${owner}'s column` })
 }
 
+/**
+ * Renders the board in its mobile layout, where the page dots are visible.
+ * jsdom applies media queries against a fixed 1024px viewport, so the theme moves
+ * the `md` breakpoint above 1024px instead of shrinking the viewport.
+ * @example renderMobileBoard() // page dots are exposed to getByRole
+ */
+function renderMobileBoard(): void {
+  const mobileLayoutTheme = createTheme({
+    breakpoints: { values: { xs: 0, sm: 600, md: 1200, lg: 1500, xl: 1800 } },
+  })
+  render(
+    <ThemeProvider theme={mobileLayoutTheme}>
+      <MockBoard />
+    </ThemeProvider>,
+  )
+}
+
 describe('MockBoard with reduced motion', () => {
   let scrollIntoViewSpy: Mock<
     (options?: boolean | ScrollIntoViewOptions) => void
@@ -58,7 +76,7 @@ describe('MockBoard with reduced motion', () => {
 
   test('jumps to the clicked column instantly instead of animating the scroll', () => {
     // Arrange
-    render(<MockBoard />)
+    renderMobileBoard()
 
     // Act: activate the second column's page dot (sindresorhus).
     fireEvent.click(pageDotFor('sindresorhus'))

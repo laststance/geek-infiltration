@@ -1,3 +1,4 @@
+import { createTheme, ThemeProvider } from '@mui/material/styles'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Mock } from 'vitest'
@@ -57,6 +58,23 @@ function pageDotFor(owner: string): HTMLElement {
   return screen.getByRole('button', { name: `Show ${owner}'s column` })
 }
 
+/**
+ * Renders the board in its mobile layout, where the page dots are visible.
+ * jsdom applies media queries against a fixed 1024px viewport, so the theme moves
+ * the `md` breakpoint above 1024px instead of shrinking the viewport.
+ * @example renderMobileBoard() // page dots are exposed to getByRole
+ */
+function renderMobileBoard(): void {
+  const mobileLayoutTheme = createTheme({
+    breakpoints: { values: { xs: 0, sm: 600, md: 1200, lg: 1500, xl: 1800 } },
+  })
+  render(
+    <ThemeProvider theme={mobileLayoutTheme}>
+      <MockBoard />
+    </ThemeProvider>,
+  )
+}
+
 // One faked column width; jsdom reports zero layout, so the scroll handler needs a
 // non-zero scrollWidth to map scrollLeft -> column index (scrollWidth / columns).
 const COLUMN_WIDTH_PX = 300
@@ -77,7 +95,7 @@ describe('MockBoard mobile page dots', () => {
   test('marks the swiped-to column as the current page dot', () => {
     // Arrange: render the board and grab the horizontal scroll strip (the parent of
     // the four column groups), then fake a four-column-wide strip scrolled to #3.
-    render(<MockBoard />)
+    renderMobileBoard()
     const strip = screen.getAllByRole('group')[0].parentElement
     if (!strip) throw new Error('scroll strip (column groups parent) not found')
     Object.defineProperty(strip, 'scrollWidth', {
@@ -102,7 +120,7 @@ describe('MockBoard mobile page dots', () => {
 
   test('marks the first column as current before any swipe', () => {
     // Arrange & Act
-    render(<MockBoard />)
+    renderMobileBoard()
 
     // Assert: the board opens focused on the first column (gaearon).
     expect(pageDotFor('gaearon')).toHaveAttribute('aria-current', 'true')
@@ -111,7 +129,7 @@ describe('MockBoard mobile page dots', () => {
 
   test('smoothly scrolls the clicked column into view when its page dot is activated', () => {
     // Arrange
-    render(<MockBoard />)
+    renderMobileBoard()
 
     // Act: activate the third column's page dot (kentcdodds).
     fireEvent.click(pageDotFor('kentcdodds'))
@@ -127,7 +145,7 @@ describe('MockBoard mobile page dots', () => {
   test('clamps the active page dot to the last column when overscrolled past the end', () => {
     // Arrange: render the board and fake a strip overscrolled beyond the last column,
     // exercising handleStripScroll's Math.min(..., length - 1) clamp against overscroll.
-    render(<MockBoard />)
+    renderMobileBoard()
     const strip = screen.getAllByRole('group')[0].parentElement
     if (!strip) throw new Error('scroll strip (column groups parent) not found')
     Object.defineProperty(strip, 'scrollWidth', {
