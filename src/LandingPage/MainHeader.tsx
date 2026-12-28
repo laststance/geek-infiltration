@@ -1,10 +1,17 @@
-import { AppBar, Box, Container, Toolbar, Typography } from '@mui/material'
+import {
+  AppBar,
+  Box,
+  Container,
+  IconButton,
+  Toolbar,
+  Typography,
+} from '@mui/material'
 
 import useOffSetTop from '../hooks/useOffSetTop'
 
-import { HEADER_SCROLL_BLUR_PX } from './config'
+import { HEADER_SCROLL_BLUR_PX, SOURCE_CODE_URL } from './config'
+import Iconify from './Iconify'
 import BrandMark from './sections/BrandMark'
-import LoginButton from './sections/LoginButton'
 import {
   LANDING,
   LANDING_FONT_SANS,
@@ -12,10 +19,11 @@ import {
 } from './sections/tokens'
 
 /**
- * Sticky landing header: brand mark + `GEEK INFILTRATION` wordmark on the left, the
- * single `Login with GitHub` CTA on the right. Transparent over the hero, gaining a
+ * Sticky landing header: brand mark + `GEEK INFILTRATION` wordmark on the left, an
+ * Octocat link to the source code on the right. Login stays in the hero and the closing
+ * CTA, so the first view shows one login button. Transparent over the hero, gaining a
  * blur + hairline border once the visitor scrolls. Marks the page `<header>` landmark.
- * @returns The public landing header that starts server-owned GitHub OAuth on login.
+ * @returns The public landing header.
  * @example <MainHeader />
  */
 export default function MainHeader() {
@@ -89,7 +97,30 @@ export default function MainHeader() {
             </Box>
           </Box>
 
-          <LoginButton tone="neutral" size="medium" />
+          <IconButton
+            component="a"
+            href={SOURCE_CODE_URL}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Source code on GitHub"
+            disableRipple
+            sx={{
+              // Cancels the button padding so the icon itself meets the right content edge.
+              mr: -1,
+              color: LANDING.textSubtle,
+              transition: 'color .18s ease, box-shadow .18s ease',
+              '&:hover': { color: LANDING.text },
+              // Same keyboard focus halo as the login button.
+              '&:focus-visible': {
+                boxShadow: `0 0 0 3px ${LANDING.greenFocusRing}`,
+              },
+            }}
+          >
+            <Iconify
+              icon="octicon:mark-github-16"
+              sx={{ width: 24, height: 24 }}
+            />
+          </IconButton>
         </Toolbar>
       </Container>
     </AppBar>

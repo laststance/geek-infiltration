@@ -76,6 +76,31 @@ test.describe('Authentication Flow', () => {
       }
     })
 
+    test('shows one login button in the first view and links the header to the source code', async ({
+      unauthenticatedPage,
+      landingPage,
+    }) => {
+      // Arrange
+      await landingPage.goto()
+
+      // Act
+      const header = landingPage.mainHeader
+      const sourceCodeLink = header.getByRole('link', {
+        name: 'Source code on GitHub',
+      })
+
+      // Assert
+      await expect(sourceCodeLink).toBeVisible()
+      await expect(sourceCodeLink).toHaveAttribute(
+        'href',
+        'https://github.com/laststance/geek-infiltration',
+      )
+      await expect(
+        header.getByRole('link', { name: /Login with GitHub/i }),
+      ).toHaveCount(0)
+      await expect(landingPage.githubLoginButton).toBeInViewport()
+    })
+
     test('starts GitHub login through the same-origin BFF', async ({
       page,
       unauthenticatedPage,

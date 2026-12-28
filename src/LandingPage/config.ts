@@ -1,5 +1,7 @@
 /** Scroll distance (px) after which the sticky landing header gains its blur + border. */
 export const HEADER_SCROLL_BLUR_PX = 24
+/** Public repository opened by the Octocat link in the landing header. */
+export const SOURCE_CODE_URL = 'https://github.com/laststance/geek-infiltration'
 
 // Entrance-motion tokens shared by <Reveal> and the board glow. Centralized so the
 // fade/rise timing lives in one place; framer-motion is seconds-native, hence _S.

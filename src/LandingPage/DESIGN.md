@@ -66,6 +66,8 @@ letter-spacing `-0.03em`.
 - Section rhythm: `py: { xs: 4, md: 6 }`, horizontal `px: 3`.
 - Sticky header (`64/72px`), transparent over the hero, frosted (`blur`) after
   `HEADER_SCROLL_BLUR_PX = 24` of scroll.
+- `Login with GitHub` appears only in the hero and the closing CTA, never in the
+  header: two of the same button in the first view compete with each other.
 
 ## Motion (`sections/Reveal.tsx`)
 
@@ -98,8 +100,8 @@ letter-spacing `-0.03em`.
   `<h2>` styled with `LANDING_VISUALLY_HIDDEN` (a clip helper in `tokens.ts` that
   stays in the accessibility tree — unlike `display:none`) and reference it via
   `aria-labelledby`. Keep new sections on this pattern so the outline stays valid.
-- `focus-visible` rings on every `Login with GitHub` button, board column, page dot,
-  and the footer link.
+- `focus-visible` rings on every `Login with GitHub` button, the header's Octocat
+  link, board column, page dot, and the footer link.
 - Mobile page dots wrap the 8px visual dot in a ≥24px transparent tap target
   (WCAG 2.5.8, non-overlapping centers); their scroll-into-view honors
   `prefers-reduced-motion` (like the board glow).
@@ -109,7 +111,7 @@ letter-spacing `-0.03em`.
 | File                         | Role                                             |
 | ---------------------------- | ------------------------------------------------ |
 | `index.tsx`                  | Landing root: scoped dark theme + fonts + layout |
-| `MainHeader.tsx`             | Sticky brand header + login CTA                  |
+| `MainHeader.tsx`             | Sticky brand header + Octocat source code link   |
 | `HomeRootComponent.tsx`      | `<main>` section composition (refine-1 order)    |
 | `MainFooter.tsx`             | Copyright footer                                 |
 | `sections/Hero.tsx`          | Eyebrow + `h1` + subtext + CTA                   |
