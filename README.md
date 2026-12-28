@@ -3,8 +3,7 @@
 GitHub activity timeline and release feed for the developers you follow and the
 repositories you star.
 
-🚧 This project is a work in progress. The current Production deployment is
-available at [geek-infiltration.vercel.app](https://geek-infiltration.vercel.app).
+Live at [geek-infiltration.vercel.app](https://geek-infiltration.vercel.app).
 
 ## Architecture
 
