@@ -33,13 +33,13 @@ antfu
 - `vite.config.ts` mounts the Function handlers as local Vite middleware.
 - `server/` contains shared server modules; it is not an independently started
   application.
-- GitHub access tokens live only in server-side sessions. Upstash Redis backs
-  deployed sessions with a seven-day TTL; local development can fall back to
-  process memory.
+- GitHub access and refresh tokens live only in server-side sessions. Upstash
+  Redis backs deployed sessions with a seven-day TTL; local development can fall
+  back to process memory.
 
 ## Authentication Boundaries
 
-- Never add `GITHUB_CLIENT_SECRET`, GitHub access tokens,
+- Never add `GITHUB_CLIENT_SECRET`, GitHub access or refresh tokens,
   `GEEK_INFILTRATION_SESSION_SECRET`, or Upstash credentials to a `VITE_`
   variable, Redux state, browser storage, or a client response.
 - The browser may receive only the opaque `Secure`, `HttpOnly`, `SameSite=Lax`
@@ -48,6 +48,9 @@ antfu
   public errors, and server-side GraphQL proxying when changing authentication.
 - BFF routes are `/api/auth/github/start`, `/api/auth/github/callback`,
   `/api/auth/session`, `/api/auth/logout`, and `/api/github/graphql`.
+- GitHub accepts each refresh token once and then ends the old access token too.
+  Read tokens for GitHub requests only through `readFreshAuthSession`, which lets
+  one request refresh while the others wait.
 - Log errors from code that touches Redis only through `describeErrorForLog`:
   `@upstash/redis` puts the full command, including GitHub tokens, into its
   error messages.

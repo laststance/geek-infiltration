@@ -3,15 +3,17 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const redisMock = vi.hoisted(() => {
-  const values = new Map<string, string>()
+  const values = new Map<string, unknown>()
 
   return {
     delete: vi.fn(async (key: string) => Number(values.delete(key))),
     get: vi.fn(async (key: string) => values.get(key) ?? null),
-    set: vi.fn(async (key: string, value: string, _options: { ex: number }) => {
-      values.set(key, value)
-      return 'OK'
-    }),
+    set: vi.fn(
+      async (key: string, value: unknown, _options: { ex: number }) => {
+        values.set(key, value)
+        return 'OK'
+      },
+    ),
     values,
   }
 })
@@ -124,7 +126,9 @@ describe('GitHub authentication BFF', () => {
     expect(setCookieHeader).toContain('Max-Age=604800')
     expect(setCookieHeader).toContain('HttpOnly')
     expect(setCookieHeader).not.toContain('server-only-github-token')
-    expect([...redisMock.values.values()]).toEqual(['server-only-github-token'])
+    expect([...redisMock.values.values()]).toEqual([
+      { githubAccessToken: 'server-only-github-token' },
+    ])
     expect(setCookieHeader).toContain(
       '__Host-geek-infiltration-oauth=; Max-Age=0',
     )

@@ -6,7 +6,30 @@ import {
   HTTP_STATUS_METHOD_NOT_ALLOWED,
   HTTP_STATUS_UNAUTHORIZED,
 } from '../../server/auth/constants.js'
-import { readValidatedAuthSession } from '../../server/auth/utils/readValidatedAuthSession.js'
+import { describeErrorForLog } from '../../server/auth/utils/describeErrorForLog.js'
+import { readFreshAuthSession } from '../../server/auth/utils/readFreshAuthSession.js'
+
+/**
+ * Sends one GraphQL document to GitHub for the proxy, which may repeat it after a token refresh.
+ * @param graphqlBody - Raw JSON body received from the browser.
+ * @param githubAccessToken - Server-owned GitHub credential.
+ * @returns GitHub's unread response.
+ * @example
+ * await requestGitHubGraphql('{"query":"..."}', 'github-token')
+ */
+function requestGitHubGraphql(graphqlBody: string, githubAccessToken: string) {
+  return fetch(GITHUB_GRAPHQL_API_URL, {
+    body: graphqlBody,
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${githubAccessToken}`,
+      'Content-Type': 'application/json',
+      'User-Agent': 'Geek-Infiltration',
+    },
+    method: 'POST',
+    signal: AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS),
+  })
+}
 
 /**
  * Proxies authenticated GraphQL calls so only the BFF can read or send the user's GitHub token.
@@ -25,7 +48,7 @@ async function proxyGitHubGraphql(request: Request) {
   }
 
   try {
-    const session = await readValidatedAuthSession(request)
+    const session = await readFreshAuthSession(request)
     // Anonymous requests stop before any network call to GitHub.
     if (!session) {
       return Response.json(
@@ -49,17 +72,24 @@ async function proxyGitHubGraphql(request: Request) {
       )
     }
 
-    const githubResponse = await fetch(GITHUB_GRAPHQL_API_URL, {
-      body: graphqlBody,
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${session.githubAccessToken}`,
-        'Content-Type': 'application/json',
-        'User-Agent': 'Geek-Infiltration',
-      },
-      method: 'POST',
-      signal: AbortSignal.timeout(GITHUB_REQUEST_TIMEOUT_MS),
-    })
+    let githubResponse = await requestGitHubGraphql(
+      graphqlBody,
+      session.githubAccessToken,
+    )
+    // A refresh by a parallel request also ends the old access token while this request is under way.
+    if (githubResponse.status === HTTP_STATUS_UNAUTHORIZED) {
+      const latestSession = await readFreshAuthSession(request)
+      // An unchanged token means GitHub really rejects it, so a retry cannot help.
+      if (
+        latestSession &&
+        latestSession.githubAccessToken !== session.githubAccessToken
+      ) {
+        githubResponse = await requestGitHubGraphql(
+          graphqlBody,
+          latestSession.githubAccessToken,
+        )
+      }
+    }
     const responseBody = await githubResponse.text()
 
     return new Response(responseBody, {
@@ -70,7 +100,9 @@ async function proxyGitHubGraphql(request: Request) {
       },
       status: githubResponse.status,
     })
-  } catch {
+  } catch (error) {
+    // The public error stays generic, so the server log is the only place that names the cause.
+    console.error('GitHub GraphQL proxy failed', describeErrorForLog(error))
     // Hide upstream and Redis details behind a stable gateway failure contract.
     return Response.json(
       { error: 'github_graphql_unavailable' },

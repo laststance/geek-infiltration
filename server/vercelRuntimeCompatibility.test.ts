@@ -14,7 +14,10 @@ const VERCEL_RUNTIME_MODULE_PATHS = [
   'server/auth/session.ts',
   'server/auth/sessionStore.ts',
   'server/auth/utils/describeErrorForLog.ts',
+  'server/auth/utils/parseStoredAuthSession.ts',
+  'server/auth/utils/readFreshAuthSession.ts',
   'server/auth/utils/readValidatedAuthSession.ts',
+  'server/auth/utils/requestGitHubToken.ts',
 ]
 
 describe('Vercel Node ESM runtime compatibility', () => {
