@@ -8,6 +8,7 @@ import githubOAuthCallbackFunction from './api/auth/github/callback'
 import githubOAuthStartFunction from './api/auth/github/start'
 import authLogoutFunction from './api/auth/logout'
 import authSessionFunction from './api/auth/session'
+import keepSessionStoreActiveFunction from './api/cron/keep-session-store-active'
 import githubGraphqlFunction from './api/github/graphql'
 import {
   HTTP_STATUS_INTERNAL_SERVER_ERROR,
@@ -29,6 +30,7 @@ const API_FUNCTIONS: Record<string, ApiFunction> = {
   '/api/auth/github/start': githubOAuthStartFunction,
   '/api/auth/logout': authLogoutFunction,
   '/api/auth/session': authSessionFunction,
+  '/api/cron/keep-session-store-active': keepSessionStoreActiveFunction,
   '/api/github/graphql': githubGraphqlFunction,
 }
 

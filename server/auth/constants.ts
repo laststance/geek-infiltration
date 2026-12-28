@@ -9,6 +9,8 @@ export const OAUTH_START_PATH = '/api/auth/github/start'
 export const DEFAULT_AUTHENTICATED_PATH = '/app'
 export const SESSION_COOKIE_NAME = '__Host-geek-infiltration-session'
 export const SESSION_STORAGE_KEY_PREFIX = 'geek-infiltration:session:'
+export const LAST_KEPT_ACTIVE_STORAGE_KEY =
+  'geek-infiltration:last-kept-active-at'
 export const OAUTH_TRANSACTION_COOKIE_NAME = '__Host-geek-infiltration-oauth'
 export const OAUTH_TRANSACTION_MAX_AGE_SECONDS = 10 * 60
 export const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60
