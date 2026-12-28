@@ -57,14 +57,16 @@ antfu
 - Canonical server command: `kill-port 3005 && pnpm dev`; on a clean machine,
   use `pnpm dlx kill-port@2.0.1 3005` before `pnpm dev`.
 - Local URL: `http://localhost:3005`.
-- Shared OAuth App: `Geek Infiltration Local`.
+- Each developer uses their own GitHub OAuth App; `README.md` lists the setup
+  steps. The owner's OAuth App is `Geek Infiltration Local`.
 - OAuth callback: `http://localhost:3005/api/auth/github/callback`.
-- Pull the configured Development environment with
-  `pnpm dlx vercel@56.3.2 env pull .env.local --environment development --yes --scope laststance`.
+- Create `.env.local` from `.env.sample`. Do not fill it with `vercel env pull`,
+  which can also write Upstash credentials into it.
 - Required server variables: `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`,
   `GEEK_INFILTRATION_SESSION_SECRET`, and `GITHUB_REDIRECT_URI`.
-- `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are optional locally;
-  without them, restarting Vite clears authenticated sessions.
+- Keep `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` out of
+  `.env.local`. Local sessions live in process memory, so restarting Vite clears
+  them.
 
 ## Deploy Configuration
 
